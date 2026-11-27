@@ -192,3 +192,35 @@
   pointer-events: none;
 }
 /* chapter3-division-fixes:end */
+
+/* At phone widths, keep fixed-layout source pages at a readable zoom inside
+   a keyboard-focusable horizontal reading region. This preserves the page
+   image and semantic transcript without shrinking 14 px source text to
+   roughly 9 px. The document itself does not gain horizontal overflow. */
+@media (max-width: 520px) {
+  body:has(.pdf-dom-page) main {
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  #content:has(.pdf-dom-page) {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: 0 .75rem 1rem;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scroll-padding-inline: .75rem;
+    scroll-snap-type: x proximity;
+    touch-action: pan-x pan-y pinch-zoom;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pdf-dom-page {
+    width: 720px;
+    max-width: none;
+    height: 997px;
+    min-height: 997px;
+    scroll-snap-align: start;
+  }
+}

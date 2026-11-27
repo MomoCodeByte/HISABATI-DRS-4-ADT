@@ -267,6 +267,15 @@
   width: 41%;
 }
 
+/* Table semantics must not change the printed appearance. Row headers in
+   the continuation table and numeric column headers in the compact tables
+   retain the same centring, colour and weight as the former data cells. */
+.page-8 .continuation-table tbody th[scope="row"] {
+  color: inherit;
+  font-weight: 400;
+  text-align: center;
+}
+
 .page-9 .page-inner {
   padding: 14.3% 14.3% 5%;
   font-size: 1.12em;

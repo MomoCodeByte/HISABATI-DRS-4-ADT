@@ -2,112 +2,77 @@
   "use strict";
 
   var VIDEO_SELECTOR = 'video[src*="/video/"]';
-  var enhancedHandles = new WeakSet();
   var scheduled = false;
 
-  function viewportSize() {
-    var viewport = window.visualViewport;
-    return {
-      left: viewport ? viewport.offsetLeft : 0,
-      top: viewport ? viewport.offsetTop : 0,
-      width: viewport ? viewport.width : window.innerWidth,
-      height: viewport ? viewport.height : window.innerHeight
-    };
-  }
+  function getDock() {
+    var existing = document.querySelector('[data-sign-language-dock]');
+    if (existing) return existing;
 
-  function clamp(value, minimum, maximum) {
-    return Math.max(minimum, Math.min(value, maximum));
-  }
+    var dock = document.createElement('aside');
+    dock.className = 'sign-language-video-dock';
+    dock.setAttribute('data-sign-language-dock', '');
+    dock.setAttribute('role', 'region');
+    dock.setAttribute('aria-label', 'Video ya lugha ya alama');
 
-  function movePlayer(player, x, y) {
-    var size = viewportSize();
-    var width = player.offsetWidth;
-    var height = player.offsetHeight;
-    var nextX = clamp(x, size.left, Math.max(size.left, size.left + size.width - width));
-    var nextY = clamp(y, size.top, Math.max(size.top, size.top + size.height - height));
-    player.style.left = nextX + "px";
-    player.style.top = nextY + "px";
-    player.style.right = "auto";
-    player.style.bottom = "auto";
-  }
-
-  function keepPlayerOnScreen(player) {
-    window.requestAnimationFrame(function () {
-      if (!player.isConnected) return;
-      var rect = player.getBoundingClientRect();
-      var size = viewportSize();
-      var fullyVisible = rect.left >= size.left && rect.top >= size.top &&
-        rect.right <= size.left + size.width && rect.bottom <= size.top + size.height;
-      if (!fullyVisible) movePlayer(player, rect.left, rect.top);
-    });
-  }
-
-  function enhanceHandle(handle, player) {
-    if (enhancedHandles.has(handle) || !player || !player.querySelector("video")) return;
-    enhancedHandles.add(handle);
-    handle.setAttribute("data-sign-language-drag-handle", "");
-    player.setAttribute("data-sign-language-player", "");
-    var drag = null;
-
-    function start(clientX, clientY) {
-      var rect = player.getBoundingClientRect();
-      drag = { x: clientX - rect.left, y: clientY - rect.top };
-      player.setAttribute("data-sign-language-dragging", "");
+    var main = document.querySelector('main');
+    var interfaceContainer = document.getElementById('interface-container');
+    if (main && main.parentNode) {
+      main.parentNode.insertBefore(dock, main);
+    } else if (interfaceContainer && interfaceContainer.parentNode) {
+      interfaceContainer.parentNode.insertBefore(dock, interfaceContainer);
+    } else {
+      document.body.appendChild(dock);
     }
-    function move(clientX, clientY) {
-      if (drag) movePlayer(player, clientX - drag.x, clientY - drag.y);
-    }
-    function finish() {
-      drag = null;
-      player.removeAttribute("data-sign-language-dragging");
-    }
+    return dock;
+  }
 
-    handle.addEventListener("pointerdown", function (event) {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
-      start(event.clientX, event.clientY);
-      if (handle.setPointerCapture) handle.setPointerCapture(event.pointerId);
-      event.preventDefault();
+  function findPlayer(video) {
+    var element = video.parentElement;
+    while (element && element !== document.body) {
+      if (
+        element.hasAttribute('data-sign-language-player') ||
+        window.getComputedStyle(element).position === 'fixed'
+      ) {
+        return element;
+      }
+      element = element.parentElement;
+    }
+    return video.parentElement;
+  }
+
+  function dockPlayer(video) {
+    var player = findPlayer(video);
+    if (!player) return;
+
+    player.setAttribute('data-sign-language-player', '');
+    var handle = Array.prototype.find.call(player.children, function (child) {
+      return child.getAttribute && child.getAttribute('role') === 'button';
     });
-    handle.addEventListener("pointermove", function (event) {
-      if (!drag) return;
-      move(event.clientX, event.clientY);
-      event.preventDefault();
-    });
-    handle.addEventListener("pointerup", function (event) {
-      if (!drag) return;
-      move(event.clientX, event.clientY);
-      finish();
-      event.preventDefault();
-    });
-    handle.addEventListener("pointercancel", finish);
-    var video = player.querySelector("video");
-    if (video) video.addEventListener("loadedmetadata", function () { keepPlayerOnScreen(player); });
-    keepPlayerOnScreen(player);
+    if (handle) handle.setAttribute('data-sign-language-drag-handle', '');
+
+    var dock = getDock();
+    if (player.parentElement !== dock) dock.appendChild(player);
   }
 
   function install() {
     scheduled = false;
-    Array.prototype.forEach.call(document.querySelectorAll(VIDEO_SELECTOR), function (video) {
-      var player = video.parentElement;
-      if (!player || window.getComputedStyle(player).position !== "fixed") return;
-      var handle = Array.prototype.find.call(player.children, function (child) {
-        return child.getAttribute && child.getAttribute("role") === "button";
-      });
-      if (handle) enhanceHandle(handle, player);
-    });
+    Array.prototype.forEach.call(document.querySelectorAll(VIDEO_SELECTOR), dockPlayer);
   }
+
   function scheduleInstall() {
     if (scheduled) return;
     scheduled = true;
     window.requestAnimationFrame(install);
   }
 
-  new MutationObserver(scheduleInstall).observe(document.documentElement, { childList: true, subtree: true });
-  window.addEventListener("resize", scheduleInstall);
-  window.addEventListener("orientationchange", scheduleInstall);
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleInstall);
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", scheduleInstall, { once: true });
+  new MutationObserver(scheduleInstall).observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+  window.addEventListener('resize', scheduleInstall);
+  window.addEventListener('orientationchange', scheduleInstall);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scheduleInstall, { once: true });
   } else {
     scheduleInstall();
   }

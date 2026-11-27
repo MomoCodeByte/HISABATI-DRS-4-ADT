@@ -1,29 +1,64 @@
-/* Keep the native sign-language player reachable and touch-draggable. */
+/* The sign-language player is moved into a normal-flow dock after the book
+   page. It remains visible and operable without covering learning content,
+   response areas, or the fixed navigation controls. */
+.sign-language-video-dock {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  margin: 0 auto 1rem;
+  padding: 1rem;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+}
+
+.sign-language-video-dock:empty {
+  display: none;
+}
+
 [data-sign-language-player] {
+  position: static !important;
+  inset: auto !important;
   display: block !important;
+  width: min(320px, calc(100vw - 2rem)) !important;
+  max-width: calc(100vw - 2rem) !important;
+  max-height: none !important;
+  margin: 0 auto !important;
   visibility: visible !important;
   opacity: 1 !important;
-  z-index: 59 !important;
-  max-width: calc(100vw - 2rem) !important;
+  transform: none !important;
 }
+
 [data-sign-language-player] video {
   display: block !important;
   width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
   visibility: visible !important;
   opacity: 1 !important;
 }
+
 [data-sign-language-drag-handle] {
-  touch-action: none !important;
+  min-height: 44px !important;
+  touch-action: manipulation !important;
   -webkit-user-select: none !important;
   user-select: none !important;
 }
+
 @media (max-width: 767.98px) {
+  .sign-language-video-dock {
+    margin-bottom: .75rem;
+    padding: .75rem .5rem 1rem;
+  }
+
   [data-sign-language-player] {
+    width: min(320px, calc(100vw - 1rem)) !important;
     max-width: calc(100vw - 1rem) !important;
-    max-height: calc(100dvh - 4.5rem - env(safe-area-inset-bottom)) !important;
   }
-  [data-sign-language-player] video {
-    max-height: calc(100dvh - 7.25rem - env(safe-area-inset-bottom)) !important;
-  }
-  [data-sign-language-drag-handle] { min-height: 44px !important; }
 }

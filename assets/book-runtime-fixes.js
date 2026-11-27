@@ -69,9 +69,34 @@
     page.insertBefore(hook, page.firstChild);
   }
 
+  function configureMobileReadingRegion(page) {
+    if (!page.classList.contains('pdf-dom-page')) return;
+    var content = page.parentElement;
+    if (!content) return;
+
+    if (window.matchMedia('(max-width: 520px)').matches) {
+      content.setAttribute('role', 'region');
+      content.setAttribute('tabindex', '0');
+      content.setAttribute(
+        'aria-label',
+        'Ukurasa wa kitabu uliokuzwa. Sogeza kushoto au kulia ili kusoma maudhui yote.'
+      );
+      content.setAttribute('data-mobile-page-reading-region', '');
+      return;
+    }
+
+    if (content.hasAttribute('data-mobile-page-reading-region')) {
+      content.removeAttribute('role');
+      content.removeAttribute('tabindex');
+      content.removeAttribute('aria-label');
+      content.removeAttribute('data-mobile-page-reading-region');
+    }
+  }
+
   function repairBookPages() {
     Array.prototype.forEach.call(document.querySelectorAll('.book-page'), function (page) {
       ensureNarrationHook(page);
+      configureMobileReadingRegion(page);
       fitPdfCanvas(page);
       fitComposedPage(page);
     });
