@@ -1,6 +1,6 @@
-/* The sign-language player is moved into a normal-flow dock after the book
-   page. It remains visible and operable without covering learning content,
-   response areas, or the fixed navigation controls. */
+/* The sign-language player starts in a normal-flow dock so it does not cover
+   learning content. Dragging the handle detaches it into a movable, clamped
+   floating player. */
 .sign-language-video-dock {
   position: relative;
   z-index: 1;
@@ -21,7 +21,6 @@
 
 [data-sign-language-player] {
   position: static !important;
-  inset: auto !important;
   display: block !important;
   width: min(320px, calc(100vw - 2rem)) !important;
   max-width: calc(100vw - 2rem) !important;
@@ -30,6 +29,13 @@
   visibility: visible !important;
   opacity: 1 !important;
   transform: none !important;
+}
+
+[data-sign-language-player][data-sign-language-floating] {
+  position: fixed !important;
+  z-index: 59 !important;
+  max-height: calc(100dvh - 4.5rem - env(safe-area-inset-bottom)) !important;
+  margin: 0 !important;
 }
 
 [data-sign-language-player] video {
@@ -44,11 +50,21 @@
   opacity: 1 !important;
 }
 
+[data-sign-language-player][data-sign-language-floating] video {
+  max-height: calc(100dvh - 7.25rem - env(safe-area-inset-bottom)) !important;
+}
+
 [data-sign-language-drag-handle] {
   min-height: 44px !important;
-  touch-action: manipulation !important;
+  touch-action: none !important;
   -webkit-user-select: none !important;
   user-select: none !important;
+  cursor: grab !important;
+}
+
+[data-sign-language-player][data-sign-language-dragging]
+  [data-sign-language-drag-handle] {
+  cursor: grabbing !important;
 }
 
 @media (max-width: 767.98px) {
