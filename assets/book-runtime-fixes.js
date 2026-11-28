@@ -457,3 +457,519 @@
   });
   window.addEventListener('pageshow', removePageSixNarrationHook);
 })();
+
+/* Match the current ADT mobile reader chrome: a compact five-cell navigation
+   bar plus a touch-friendly accessibility sheet for the learning tools. */
+(function installResponsiveMobileReaderChrome() {
+  'use strict';
+
+  var MOBILE_QUERY = '(max-width: 767.98px)';
+  var media = window.matchMedia(MOBILE_QUERY);
+  var triggerBindings = new WeakSet();
+  var scheduled = false;
+  var allowNativeSettings = false;
+  var previousFocus = null;
+  var currentTrigger = null;
+  var overlay = null;
+  var sheet = null;
+  var quickButtons = {};
+
+  var style = document.createElement('style');
+  style.id = 'adt-responsive-mobile-reader-chrome';
+  style.textContent = `
+    @media (max-width: 767.98px) {
+      body {
+        --nav-height: calc(3.25rem + env(safe-area-inset-bottom));
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] {
+        box-sizing: border-box !important;
+        display: grid !important;
+        grid-template-columns: 2.75rem 2.75rem minmax(2.5rem, 1fr) 2.75rem 2.75rem !important;
+        align-items: center !important;
+        justify-content: stretch !important;
+        inset-inline: 0 !important;
+        width: 100vw !important;
+        max-width: none !important;
+        min-height: 3.25rem !important;
+        height: auto !important;
+        margin: 0 !important;
+        gap: clamp(0.125rem, 1vw, 0.375rem) !important;
+        padding: 0.25rem calc(0.25rem + env(safe-area-inset-right))
+          calc(0.25rem + env(safe-area-inset-bottom))
+          calc(0.25rem + env(safe-area-inset-left)) !important;
+        overflow: hidden !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] > div,
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-nav-cluster] {
+        display: contents !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock]
+        :is([data-adt-mobile-main], [data-adt-mobile-previous], [data-adt-mobile-next], [data-adt-mobile-accessibility]) {
+        box-sizing: border-box !important;
+        display: inline-flex !important;
+        grid-row: 1 !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 2.75rem !important;
+        min-width: 2.75rem !important;
+        max-width: 2.75rem !important;
+        height: 2.75rem !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-main] {
+        grid-column: 1 !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-main] span {
+        display: none !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-previous] {
+        grid-column: 2 !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-page-count] {
+        box-sizing: border-box !important;
+        display: flex !important;
+        grid-column: 3 !important;
+        grid-row: 1 !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        height: 2.75rem !important;
+        margin: 0 !important;
+        padding: 0 0.125rem !important;
+        white-space: nowrap !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-next] {
+        grid-column: 4 !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-accessibility] {
+        grid-column: 5 !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] [data-adt-mobile-feature] {
+        display: none !important;
+      }
+
+      #nav-container > [data-adt-mobile-reader-dock] button svg {
+        display: block !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+      }
+
+      [data-adt-mobile-menu-overlay] {
+        position: fixed;
+        inset: 0;
+        z-index: 70;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.28);
+      }
+
+      [data-adt-mobile-menu-overlay][hidden] {
+        display: none !important;
+      }
+
+      [data-adt-mobile-menu-sheet] {
+        box-sizing: border-box;
+        width: 100%;
+        max-height: min(72dvh, 27rem);
+        overflow-y: auto;
+        border-radius: 1.25rem 1.25rem 0 0;
+        background: #242424;
+        color: #fff;
+        padding: 0 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+        box-shadow: 0 -0.5rem 1.5rem rgba(0, 0, 0, 0.3);
+        outline: none;
+      }
+
+      [data-adt-mobile-menu-handle] {
+        position: relative;
+        display: block;
+        width: 100%;
+        height: 2.75rem;
+        margin: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        cursor: grab;
+        touch-action: none;
+      }
+
+      [data-adt-mobile-menu-handle]::after {
+        content: '';
+        position: absolute;
+        top: 0.75rem;
+        left: 50%;
+        width: 2.5rem;
+        height: 0.3125rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.32);
+        transform: translateX(-50%);
+      }
+
+      [data-adt-mobile-menu-title] {
+        margin: 0 0 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+
+      [data-adt-mobile-menu-grid] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+
+      [data-adt-mobile-quick-action] {
+        box-sizing: border-box;
+        display: flex;
+        min-width: 0;
+        min-height: 4.5rem;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.375rem;
+        border: 0;
+        border-radius: 0.75rem;
+        background: transparent;
+        color: #fff;
+        padding: 0.5rem;
+        font: inherit;
+      }
+
+      [data-adt-mobile-quick-action]:hover,
+      [data-adt-mobile-quick-action]:focus-visible,
+      [data-adt-mobile-quick-action][aria-pressed='true'] {
+        background: #4a4a4a;
+        outline: none;
+      }
+
+      [data-adt-mobile-quick-action]:focus-visible {
+        box-shadow: inset 0 0 0 2px #fff;
+      }
+
+      [data-adt-mobile-quick-action] svg {
+        width: 1.375rem;
+        height: 1.375rem;
+      }
+
+      [data-adt-mobile-quick-action] span {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        font-size: 0.75rem;
+        line-height: 1.25;
+        text-align: center;
+      }
+
+      [data-adt-mobile-quick-action='settings'] {
+        grid-column: 1 / -1;
+        justify-self: center;
+        width: min(9rem, 50%);
+      }
+
+      [role='dialog'][data-dock-panel] {
+        box-sizing: border-box !important;
+        position: fixed !important;
+        inset: auto 0 calc(3.25rem + env(safe-area-inset-bottom)) 0 !important;
+        width: 100vw !important;
+        max-width: 100vw !important;
+        max-height: calc(100dvh - 3.75rem - env(safe-area-inset-bottom)) !important;
+        border-radius: 1rem 1rem 0 0 !important;
+        transform: none !important;
+        overflow: hidden !important;
+      }
+
+      #interface-container :has(> [role='dialog'][data-dock-panel]) {
+        inset: 0 auto auto 0 !important;
+        transform: none !important;
+      }
+
+      [role='dialog'][data-dock-panel] > div {
+        box-sizing: border-box !important;
+        width: 100% !important;
+        max-width: none !important;
+        height: min(72dvh, 37.5rem) !important;
+        max-height: calc(100dvh - 3.75rem - env(safe-area-inset-bottom)) !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+
+  var actionDefinitions = [
+    { key: 'glossary', label: 'Kamusi' },
+    { key: 'tts', label: 'Matini kwenda sauti' },
+    { key: 'sign', label: 'Lugha ya alama' },
+    { key: 'language', label: 'Lugha' },
+    { key: 'settings', label: 'Mipangilio' }
+  ];
+
+  function findOriginalButton(key) {
+    var buttons = Array.prototype.slice.call(
+      document.querySelectorAll('#nav-container button[data-dock-trigger]')
+    );
+    return buttons.find(function (button) {
+      var label = (button.getAttribute('aria-label') || '').trim().toLowerCase();
+      if (key === 'glossary') return label === 'kamusi';
+      if (key === 'tts') {
+        return label.indexOf('maandishi kwa sauti') !== -1 || label.indexOf('matini kwenda sauti') !== -1;
+      }
+      if (key === 'sign') return label === 'lugha ya alama';
+      if (key === 'language') return label === 'lugha';
+      if (key === 'settings') return label === 'menyu ya ufikivu';
+      return false;
+    }) || null;
+  }
+
+  function closeMenu(restoreFocus) {
+    if (!overlay || overlay.hidden) return;
+    overlay.hidden = true;
+    sheet.style.transform = '';
+    sheet.style.opacity = '';
+    document.body.removeAttribute('data-adt-mobile-menu-open');
+    if (currentTrigger) currentTrigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus !== false && previousFocus && previousFocus.isConnected) {
+      previousFocus.focus();
+    }
+  }
+
+  function openMenu(trigger) {
+    if (!media.matches || !overlay) return;
+    previousFocus = document.activeElement;
+    currentTrigger = trigger;
+    syncQuickButtons();
+    overlay.hidden = false;
+    document.body.setAttribute('data-adt-mobile-menu-open', '');
+    trigger.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(function () {
+      var firstAction = sheet.querySelector('[data-adt-mobile-quick-action]');
+      (firstAction || sheet).focus();
+    });
+  }
+
+  function activateAction(key) {
+    var original = findOriginalButton(key);
+    if (!original) return;
+    closeMenu(false);
+    if (key === 'settings') allowNativeSettings = true;
+    original.click();
+    queueMicrotask(function () {
+      allowNativeSettings = false;
+    });
+    window.setTimeout(scheduleInstall, 0);
+  }
+
+  function createMenu() {
+    if (overlay) return;
+    overlay = document.createElement('div');
+    overlay.hidden = true;
+    overlay.setAttribute('data-adt-mobile-menu-overlay', '');
+
+    sheet = document.createElement('section');
+    sheet.id = 'adt-mobile-menu-sheet';
+    sheet.setAttribute('data-adt-mobile-menu-sheet', '');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'adt-mobile-menu-title');
+    sheet.setAttribute('tabindex', '-1');
+
+    var handle = document.createElement('button');
+    handle.type = 'button';
+    handle.setAttribute('data-adt-mobile-menu-handle', '');
+    handle.setAttribute('aria-label', 'Buruta chini ili kufunga menyu ya ufikivu');
+    handle.setAttribute('title', 'Buruta chini ili kufunga menyu ya ufikivu');
+
+    var title = document.createElement('h2');
+    title.id = 'adt-mobile-menu-title';
+    title.setAttribute('data-adt-mobile-menu-title', '');
+    title.textContent = 'Menyu ya ufikivu';
+
+    var grid = document.createElement('div');
+    grid.setAttribute('data-adt-mobile-menu-grid', '');
+    actionDefinitions.forEach(function (definition) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('data-adt-mobile-quick-action', definition.key);
+      button.setAttribute('aria-label', definition.label);
+      var label = document.createElement('span');
+      label.textContent = definition.label;
+      button.appendChild(label);
+      button.addEventListener('click', function () {
+        activateAction(definition.key);
+      });
+      quickButtons[definition.key] = button;
+      grid.appendChild(button);
+    });
+
+    sheet.appendChild(handle);
+    sheet.appendChild(title);
+    sheet.appendChild(grid);
+    overlay.appendChild(sheet);
+    document.body.appendChild(overlay);
+
+    overlay.addEventListener('click', function (event) {
+      if (event.target === overlay) closeMenu(true);
+    });
+
+    var drag = null;
+    handle.addEventListener('pointerdown', function (event) {
+      if (!media.matches || (event.button !== undefined && event.button !== 0)) return;
+      drag = { startY: event.clientY, lastY: event.clientY };
+      sheet.style.transition = 'none';
+      try { handle.setPointerCapture(event.pointerId); } catch (_) { /* optional */ }
+      event.preventDefault();
+    });
+    handle.addEventListener('pointermove', function (event) {
+      if (!drag) return;
+      drag.lastY = event.clientY;
+      var distance = Math.max(0, event.clientY - drag.startY);
+      sheet.style.transform = 'translateY(' + distance + 'px)';
+      sheet.style.opacity = String(Math.max(0.7, 1 - distance / Math.max(sheet.offsetHeight, 1)));
+      event.preventDefault();
+    });
+    handle.addEventListener('pointerup', function (event) {
+      if (!drag) return;
+      var distance = Math.max(0, event.clientY - drag.startY);
+      drag = null;
+      if (distance > Math.min(120, sheet.offsetHeight * 0.25)) {
+        closeMenu(true);
+      } else {
+        sheet.style.transition = 'transform 180ms ease-out, opacity 180ms ease-out';
+        sheet.style.transform = 'translateY(0)';
+        sheet.style.opacity = '1';
+        window.setTimeout(function () { sheet.style.transition = ''; }, 200);
+      }
+      event.preventDefault();
+    });
+    handle.addEventListener('pointercancel', function () {
+      drag = null;
+      sheet.style.transform = '';
+      sheet.style.opacity = '';
+      sheet.style.transition = '';
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (!overlay || overlay.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeMenu(true);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      var focusable = Array.prototype.slice.call(
+        sheet.querySelectorAll('button:not([disabled]), [tabindex="0"]')
+      );
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  }
+
+  function syncQuickButtons() {
+    actionDefinitions.forEach(function (definition) {
+      var quick = quickButtons[definition.key];
+      var original = findOriginalButton(definition.key);
+      if (!quick || !original) return;
+      var sourceIcon = original.querySelector('svg');
+      var currentIcon = quick.querySelector('svg');
+      var sourceMarkup = sourceIcon ? sourceIcon.outerHTML : '';
+      if (sourceMarkup && (!currentIcon || currentIcon.outerHTML !== sourceMarkup)) {
+        if (currentIcon) currentIcon.remove();
+        quick.insertBefore(sourceIcon.cloneNode(true), quick.firstChild);
+      }
+      var pressed = original.getAttribute('aria-pressed');
+      if (pressed === 'true' || pressed === 'false') quick.setAttribute('aria-pressed', pressed);
+      else quick.removeAttribute('aria-pressed');
+    });
+  }
+
+  function markReaderDock() {
+    var group = document.querySelector('#nav-container > [role="group"][class~="bottom-0"]') ||
+      document.querySelector('#nav-container > [role="group"]');
+    if (!group) return;
+
+    var main = group.querySelector('button[aria-label="Menyu Kuu"]');
+    var previous = group.querySelector('button[aria-label="Ukurasa uliopita"], button[aria-label="Ukurasa uliotangulia"]');
+    var next = group.querySelector('button[aria-label="Ukurasa unaofuata"]');
+    var accessibility = findOriginalButton('settings');
+    var navCluster = next ? next.parentElement : null;
+    var pageCount = navCluster ? Array.prototype.find.call(navCluster.children, function (child) {
+      return child.tagName !== 'BUTTON' && /\d+\s*\/\s*\d+/.test(child.textContent || '');
+    }) : null;
+
+    if (!main || !previous || !next || !accessibility || !pageCount) return;
+    group.setAttribute('data-adt-mobile-reader-dock', '');
+    group.setAttribute('aria-label', 'Vidhibiti vya kisomaji');
+    navCluster.setAttribute('data-adt-mobile-nav-cluster', '');
+    main.setAttribute('data-adt-mobile-main', '');
+    previous.setAttribute('data-adt-mobile-previous', '');
+    next.setAttribute('data-adt-mobile-next', '');
+    pageCount.setAttribute('data-adt-mobile-page-count', '');
+    accessibility.setAttribute('data-adt-mobile-accessibility', '');
+    accessibility.setAttribute('aria-haspopup', 'dialog');
+    accessibility.setAttribute('aria-controls', 'adt-mobile-menu-sheet');
+    accessibility.setAttribute('aria-expanded', overlay && !overlay.hidden ? 'true' : 'false');
+
+    ['glossary', 'tts', 'sign', 'language'].forEach(function (key) {
+      var button = findOriginalButton(key);
+      if (button) button.setAttribute('data-adt-mobile-feature', key);
+    });
+
+    if (!triggerBindings.has(accessibility)) {
+      triggerBindings.add(accessibility);
+      accessibility.addEventListener('click', function (event) {
+        if (!media.matches || allowNativeSettings) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (overlay && !overlay.hidden) closeMenu(true);
+        else openMenu(accessibility);
+      }, true);
+    }
+    currentTrigger = accessibility;
+    syncQuickButtons();
+  }
+
+  function install() {
+    scheduled = false;
+    createMenu();
+    markReaderDock();
+    if (!media.matches) closeMenu(false);
+  }
+
+  function scheduleInstall() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(install);
+  }
+
+  new MutationObserver(scheduleInstall).observe(document.documentElement, {
+    childList: true,
+    subtree: true
+  });
+  if (typeof media.addEventListener === 'function') media.addEventListener('change', scheduleInstall);
+  else if (typeof media.addListener === 'function') media.addListener(scheduleInstall);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scheduleInstall, { once: true });
+  } else {
+    scheduleInstall();
+  }
+})();
