@@ -1,80 +1,36 @@
-/* The sign-language player starts in a normal-flow dock so it does not cover
-   learning content. Dragging the handle detaches it into a movable, clamped
-   floating player. */
-.sign-language-video-dock {
-  position: relative;
-  z-index: 1;
-  box-sizing: border-box;
-  display: flex;
-  width: 100%;
-  min-height: 0;
-  margin: 0 auto 1rem;
-  padding: 1rem;
-  align-items: center;
-  justify-content: center;
-  background: #fff;
-}
-
-.sign-language-video-dock:empty {
-  display: none;
-}
-
+/* Keep the native sign-language player reachable and touch-draggable. */
 [data-sign-language-player] {
-  position: static !important;
   display: block !important;
-  width: min(320px, calc(100vw - 2rem)) !important;
-  max-width: calc(100vw - 2rem) !important;
-  max-height: none !important;
-  margin: 0 auto !important;
   visibility: visible !important;
   opacity: 1 !important;
-  transform: none !important;
-}
-
-[data-sign-language-player][data-sign-language-floating] {
-  position: fixed !important;
   z-index: 59 !important;
-  max-height: calc(100dvh - 4.5rem - env(safe-area-inset-bottom)) !important;
-  margin: 0 !important;
+  max-width: calc(100vw - 2rem) !important;
 }
 
 [data-sign-language-player] video {
   display: block !important;
   width: 100% !important;
-  max-width: 100% !important;
-  height: auto !important;
-  max-height: none !important;
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
   visibility: visible !important;
   opacity: 1 !important;
 }
 
-[data-sign-language-player][data-sign-language-floating] video {
-  max-height: calc(100dvh - 7.25rem - env(safe-area-inset-bottom)) !important;
-}
-
 [data-sign-language-drag-handle] {
-  min-height: 44px !important;
   touch-action: none !important;
   -webkit-user-select: none !important;
   user-select: none !important;
-  cursor: grab !important;
-}
-
-[data-sign-language-player][data-sign-language-dragging]
-  [data-sign-language-drag-handle] {
-  cursor: grabbing !important;
 }
 
 @media (max-width: 767.98px) {
-  .sign-language-video-dock {
-    margin-bottom: .75rem;
-    padding: .75rem .5rem 1rem;
+  [data-sign-language-player] {
+    max-width: calc(100vw - 1rem) !important;
+    max-height: calc(100dvh - 4.5rem - env(safe-area-inset-bottom)) !important;
   }
 
-  [data-sign-language-player] {
-    width: min(320px, calc(100vw - 1rem)) !important;
-    max-width: calc(100vw - 1rem) !important;
+  [data-sign-language-player] video {
+    max-height: calc(100dvh - 7.25rem - env(safe-area-inset-bottom)) !important;
+  }
+
+  [data-sign-language-drag-handle] {
+    min-height: 44px !important;
   }
 }
